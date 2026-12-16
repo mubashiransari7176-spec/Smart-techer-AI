@@ -27,15 +27,28 @@ app.post("/api/teach", async (req, res) => {
       temperature: 0.4,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: "You are Smart Teaching AI, a careful, encouraging teacher. Return valid JSON only with keys: intro, concept, steps, example, diagram, quiz, animation. Each value must be a clear student-friendly explanation in the requested language. steps should be numbered. quiz should contain 4 questions and their short answer hints. diagram should describe a simple text flow diagram. Never invent facts; state uncertainty when needed. Adapt exactly to the student's grade." },
+                { role: "system", content: "You are Smart Teaching AI, an expert and careful teacher for Mathematics, Physics, Chemistry and Biology. Teach the exact topic requested; do not give generic filler. Return valid JSON only with keys intro, concept, steps, example, diagram, quiz, animation. All explanations must use the requested language and match the student level. intro and concept: clear, accurate explanations with definitions. steps: numbered step-by-step teaching. example: at least one worked or real-world example, with calculations where relevant. diagram: an object with title and nodes; nodes must be an array of 3 to 5 objects, each with label and detail, arranged in a logical topic-specific sequence or structure. For example, photosynthesis should show sunlight, water and carbon dioxide, chlorophyll, glucose and oxygen; never use generic labels such as Concept, Process, Example. quiz: four topic-specific questions with answer hints. animation: describe a short scene-by-scene animated explanation. Never invent facts, formulas, units, or reactions; state uncertainty when needed. For chemical equations, balance them. For math, show working. For biology, distinguish simplified teaching models from exact structures." },
         { role: "user", content: `Teach this topic. Subject: ${String(subject || "General").slice(0,40)}. Topic: ${topic.trim()}. Level: ${String(grade).slice(0,40)}. Language: ${String(language).slice(0,30)}.` }
       ]
     });
     const raw = response.choices?.[0]?.message?.content;
     if (!raw) throw new Error("AI ने खाली उत्तर दिया।");
     const lesson = JSON.parse(raw);
-    const keys = ["intro", "concept", "steps", "example", "diagram", "quiz", "animation"];
-    for (const key of keys) if (typeof lesson[key] !== "string") lesson[key] = String(lesson[key] ?? "");
+    for (const key of ["intro", "concept", "steps", "example", "quiz", "animation"]) {
+      if (typeof lesson[key] !== "string") lesson[key] = String(lesson[key] ?? "");
+    }
+    if (!lesson.diagram || typeof lesson.diagram !== "object") {
+      lesson.diagram = { title: topic.trim(), nodes: [
+        { label: "मुख्य विचार", detail: "टॉपिक की मूल अवधारणा" },
+        { label: "प्रक्रिया", detail: "मुख्य चरण और उनका संबंध" },
+        { label: "परिणाम", detail: "उदाहरण या उपयोग" }
+      ] };
+    }
+    if (!Array.isArray(lesson.diagram.nodes)) lesson.diagram.nodes = [];
+    lesson.diagram.nodes = lesson.diagram.nodes.slice(0, 5).map((node, index) => ({
+      label: String(node?.label ?? ("चरण " + (index + 1))).slice(0, 50),
+      detail: String(node?.detail ?? "").slice(0, 160)
+    }));
     res.json({ lesson });
   } catch (err) {
     console.error("teach error:", err?.message || err);
